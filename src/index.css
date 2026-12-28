@@ -63,6 +63,10 @@ button:hover,
   color: #bbb;
 }
 
+.storage-warning {
+  color: #e4bf70;
+}
+
 .upload-message {
   flex-basis: 100%;
   margin: 0;

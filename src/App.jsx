@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import PhotoStack from "./components/PhotoStack.jsx";
 import PhotoUploader from "./components/PhotoUploader.jsx";
+import { loadPhotos, savePhotos } from "./lib/storage.js";
 
 export default function App() {
   const [photos, setPhotos] = useState([]);
+  const [restoreComplete, setRestoreComplete] = useState(false);
+  const [persistenceEnabled, setPersistenceEnabled] = useState(true);
+  const [hasPendingChanges, setHasPendingChanges] = useState(false);
+  const [storageWarning, setStorageWarning] = useState("");
   const photoUrls = useRef(new Set());
 
   useEffect(() => {
@@ -15,6 +20,79 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restorePhotos() {
+      try {
+        const storedPhotos = await loadPhotos();
+
+        if (cancelled) {
+          return;
+        }
+
+        const restoredPhotos = storedPhotos.map(({ id, name, file }) => {
+          if (!(file instanceof Blob)) {
+            throw new Error(`File salvato non valido: ${name}`);
+          }
+
+          const url = URL.createObjectURL(file);
+          photoUrls.current.add(url);
+
+          return { id, name, file, url };
+        });
+
+        setPhotos(restoredPhotos);
+      } catch (error) {
+        if (!cancelled) {
+          console.error("Impossibile ripristinare le foto da IndexedDB.", error);
+          setPersistenceEnabled(false);
+          setStorageWarning(
+            "Archiviazione non disponibile: le foto saranno temporanee.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setRestoreComplete(true);
+        }
+      }
+    }
+
+    restorePhotos();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!restoreComplete || !hasPendingChanges || !persistenceEnabled) {
+      return undefined;
+    }
+
+    let active = true;
+
+    savePhotos(photos)
+      .then(() => {
+        if (active) {
+          setHasPendingChanges(false);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          console.error("Impossibile salvare le foto in IndexedDB.", error);
+          setPersistenceEnabled(false);
+          setStorageWarning(
+            "Archiviazione non disponibile: le foto saranno temporanee.",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [photos, restoreComplete, hasPendingChanges, persistenceEnabled]);
+
   function handleFilesSelected(files) {
     const newPhotos = files.map((file) => {
       const url = URL.createObjectURL(file);
@@ -23,11 +101,13 @@ export default function App() {
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
+        file,
         url,
       };
     });
 
     setPhotos((currentPhotos) => [...currentPhotos, ...newPhotos]);
+    setHasPendingChanges(true);
   }
 
   function handleRemovePhoto(id) {
@@ -42,45 +122,52 @@ export default function App() {
     setPhotos((currentPhotos) =>
       currentPhotos.filter((item) => item.id !== id),
     );
+    setHasPendingChanges(true);
   }
 
   function handleReorderPhotos(sourceId, targetId, placement) {
-    setPhotos((currentPhotos) => {
-      const sourceIndex = currentPhotos.findIndex(
-        (photo) => photo.id === sourceId,
-      );
-      const targetIndex = currentPhotos.findIndex(
-        (photo) => photo.id === targetId,
-      );
+    const sourceIndex = photos.findIndex((photo) => photo.id === sourceId);
+    const targetIndex = photos.findIndex((photo) => photo.id === targetId);
 
-      if (sourceIndex === -1 || targetIndex === -1 || sourceId === targetId) {
-        return currentPhotos;
-      }
+    if (sourceIndex === -1 || targetIndex === -1 || sourceId === targetId) {
+      return;
+    }
 
-      const reorderedPhotos = [...currentPhotos];
-      const [movingPhoto] = reorderedPhotos.splice(sourceIndex, 1);
-      const targetPosition = reorderedPhotos.findIndex(
-        (photo) => photo.id === targetId,
-      );
-      const insertionIndex = targetPosition + (placement === "after" ? 1 : 0);
-      reorderedPhotos.splice(insertionIndex, 0, movingPhoto);
+    const reorderedPhotos = [...photos];
+    const [movingPhoto] = reorderedPhotos.splice(sourceIndex, 1);
+    const targetPosition = reorderedPhotos.findIndex(
+      (photo) => photo.id === targetId,
+    );
+    const insertionIndex = targetPosition + (placement === "after" ? 1 : 0);
+    reorderedPhotos.splice(insertionIndex, 0, movingPhoto);
 
-      return reorderedPhotos;
-    });
+    setPhotos(reorderedPhotos);
+    setHasPendingChanges(true);
   }
 
   return (
     <main className="app">
       <h1>Citazioni Cinema</h1>
-      <PhotoUploader
-        photoCount={photos.length}
-        onFilesSelected={handleFilesSelected}
-      />
-      <PhotoStack
-        photos={photos}
-        onRemove={handleRemovePhoto}
-        onReorder={handleReorderPhotos}
-      />
+      {storageWarning && (
+        <p className="storage-warning" role="status">
+          {storageWarning}
+        </p>
+      )}
+      {!restoreComplete ? (
+        <p role="status">Ripristino delle foto...</p>
+      ) : (
+        <>
+          <PhotoUploader
+            photoCount={photos.length}
+            onFilesSelected={handleFilesSelected}
+          />
+          <PhotoStack
+            photos={photos}
+            onRemove={handleRemovePhoto}
+            onReorder={handleReorderPhotos}
+          />
+        </>
+      )}
     </main>
   );
 }
