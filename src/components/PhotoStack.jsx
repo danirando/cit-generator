@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Konva from "konva";
 import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
+import { CANVAS_FORMATS } from "../lib/formats.js";
 
-const LOGICAL_WIDTH = 1080;
-const LOGICAL_HEIGHT = 1350;
 const MAX_DISPLAY_WIDTH = 600;
+const MAX_VIEWPORT_HEIGHT_RATIO = 0.75;
 const MAX_PREVIEW_EDGE = 2160;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
@@ -12,7 +12,7 @@ const previewCache = new WeakMap();
 
 Konva.pixelRatio = Math.min(Konva.pixelRatio || 1, 2);
 
-function getPhotoBounds(photos, index) {
+function getPhotoBounds(photos, index, logicalHeight) {
   const equalShare = 1 / photos.length;
   const topShare = photos
     .slice(0, index)
@@ -20,8 +20,8 @@ function getPhotoBounds(photos, index) {
   const heightShare = photos[index].heightShare ?? equalShare;
 
   return {
-    top: topShare * LOGICAL_HEIGHT,
-    height: heightShare * LOGICAL_HEIGHT,
+    top: topShare * logicalHeight,
+    height: heightShare * logicalHeight,
   };
 }
 
@@ -118,16 +118,16 @@ function getImageDimensions(image) {
   };
 }
 
-function clampTransform(image, rowHeight, zoom, position) {
+function clampTransform(image, logicalWidth, rowHeight, zoom, position) {
   const { width: imageWidth, height: imageHeight } = getImageDimensions(image);
   const boundedZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
   const coverScale = Math.max(
-    LOGICAL_WIDTH / imageWidth,
+    logicalWidth / imageWidth,
     rowHeight / imageHeight,
   );
   const width = imageWidth * coverScale * boundedZoom;
   const height = imageHeight * coverScale * boundedZoom;
-  const maxX = Math.max(0, (width - LOGICAL_WIDTH) / 2);
+  const maxX = Math.max(0, (width - logicalWidth) / 2);
   const maxY = Math.max(0, (height - rowHeight) / 2);
 
   return {
@@ -141,6 +141,7 @@ function clampTransform(image, rowHeight, zoom, position) {
 
 function PhotoCanvasItem({
   photo,
+  logicalWidth,
   top,
   rowHeight,
   imagesRef,
@@ -170,6 +171,7 @@ function PhotoCanvasItem({
 
     const transform = clampTransform(
       image,
+      logicalWidth,
       rowHeight,
       photo.zoom ?? MIN_ZOOM,
       photo.position ?? { x: 0, y: 0 },
@@ -194,6 +196,7 @@ function PhotoCanvasItem({
     photo.position,
     photo.position?.x,
     photo.position?.y,
+    logicalWidth,
     photo.zoom,
     rowHeight,
     transformsRef,
@@ -206,18 +209,19 @@ function PhotoCanvasItem({
       getImageDimensions(image);
     const transform = clampTransform(
       image,
+      logicalWidth,
       rowHeight,
       photo.zoom ?? MIN_ZOOM,
       photo.position ?? { x: 0, y: 0 },
     );
     const coverScale =
-      Math.max(LOGICAL_WIDTH / imageWidth, rowHeight / imageHeight) *
+      Math.max(logicalWidth / imageWidth, rowHeight / imageHeight) *
       transform.zoom;
     const width = imageWidth * coverScale;
     const height = imageHeight * coverScale;
 
     imageLayout = {
-      x: (LOGICAL_WIDTH - width) / 2 + transform.position.x,
+      x: (logicalWidth - width) / 2 + transform.position.x,
       y: (rowHeight - height) / 2 + transform.position.y,
       width,
       height,
@@ -230,9 +234,9 @@ function PhotoCanvasItem({
       y={top}
       clipX={0}
       clipY={0}
-      clipWidth={LOGICAL_WIDTH}
+      clipWidth={logicalWidth}
       clipHeight={rowHeight}>
-      <Rect width={LOGICAL_WIDTH} height={rowHeight} fill="#222" />
+      <Rect width={logicalWidth} height={rowHeight} fill="#222" />
       {image && imageLayout && (
         <KonvaImage image={image} {...imageLayout} listening={false} />
       )}
@@ -254,6 +258,7 @@ function getMidpoint(first, second) {
 function handleWheelZoom(
   event,
   canvas,
+  format,
   photosRef,
   imagesRef,
   transformsRef,
@@ -261,7 +266,7 @@ function handleWheelZoom(
 ) {
   event.preventDefault();
   const bounds = canvas.getBoundingClientRect();
-  const logicalScale = bounds.width / LOGICAL_WIDTH;
+  const logicalScale = bounds.width / format.width;
   const point = {
     x: (event.clientX - bounds.left) / logicalScale,
     y: (event.clientY - bounds.top) / logicalScale,
@@ -274,14 +279,18 @@ function handleWheelZoom(
 
   let photoIndex = photos.length - 1;
   for (let index = 0; index < photos.length; index += 1) {
-    const { top, height } = getPhotoBounds(photos, index);
+    const { top, height } = getPhotoBounds(photos, index, format.height);
     if (point.y < top + height) {
       photoIndex = index;
       break;
     }
   }
   const photo = photos[photoIndex];
-  const { top, height: rowHeight } = getPhotoBounds(photos, photoIndex);
+  const { top, height: rowHeight } = getPhotoBounds(
+    photos,
+    photoIndex,
+    format.height,
+  );
   const image = imagesRef.current.get(photo.id);
 
   if (!image) {
@@ -303,12 +312,12 @@ function handleWheelZoom(
 
   const centerY = top + rowHeight / 2;
   const focalX =
-    (point.x - LOGICAL_WIDTH / 2 - currentTransform.position.x) /
+    (point.x - format.width / 2 - currentTransform.position.x) /
     currentTransform.zoom;
   const focalY =
     (point.y - centerY - currentTransform.position.y) / currentTransform.zoom;
-  const nextTransform = clampTransform(image, rowHeight, zoom, {
-    x: point.x - LOGICAL_WIDTH / 2 - focalX * zoom,
+  const nextTransform = clampTransform(image, format.width, rowHeight, zoom, {
+    x: point.x - format.width / 2 - focalX * zoom,
     y: point.y - centerY - focalY * zoom,
   });
 
@@ -317,6 +326,8 @@ function handleWheelZoom(
 }
 
 export default function PhotoStack({
+  format,
+  onFormatChange,
   photos,
   onRemove,
   onReorder,
@@ -328,7 +339,8 @@ export default function PhotoStack({
   const [resizingBoundary, setResizingBoundary] = useState(null);
   const [dragOrder, setDragOrder] = useState(null);
   const [dragPoint, setDragPoint] = useState(null);
-  const [containerWidth, setContainerWidth] = useState(0);
+  const [availableSize, setAvailableSize] = useState({ width: 0, height: 0 });
+  const containerRef = useRef(null);
   const stackRef = useRef(null);
   const canvasRef = useRef(null);
   const imagesRef = useRef(new Map());
@@ -344,20 +356,24 @@ export default function PhotoStack({
   }, [photos]);
 
   useEffect(() => {
-    const stack = stackRef.current;
+    const container = containerRef.current;
 
-    if (!stack) {
+    if (!container) {
       return undefined;
     }
 
     function updateWidth() {
-      const nextWidth = Math.min(
-        stack.getBoundingClientRect().width,
-        MAX_DISPLAY_WIDTH,
-      );
+      const bounds = container.getBoundingClientRect();
+      const nextSize = {
+        width: Math.min(bounds.width, MAX_DISPLAY_WIDTH),
+        height: window.innerHeight,
+      };
 
-      setContainerWidth((currentWidth) =>
-        currentWidth === nextWidth ? currentWidth : nextWidth,
+      setAvailableSize((currentSize) =>
+        currentSize.width === nextSize.width &&
+        currentSize.height === nextSize.height
+          ? currentSize
+          : nextSize,
       );
     }
 
@@ -369,9 +385,13 @@ export default function PhotoStack({
     }
 
     const observer = new ResizeObserver(updateWidth);
-    observer.observe(stack);
-    return () => observer.disconnect();
-  }, [hasPhotos]);
+    observer.observe(container);
+    window.addEventListener("resize", updateWidth);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, []);
 
   useEffect(() => {
     const photoIds = new Set(photos.map((photo) => photo.id));
@@ -383,13 +403,25 @@ export default function PhotoStack({
     }
   }, [photos]);
 
-  const scale = containerWidth / LOGICAL_WIDTH;
+  const maxWidthForViewport =
+    (availableSize.height * MAX_VIEWPORT_HEIGHT_RATIO * format.width) /
+    format.height;
+  const canvasWidth = Math.max(
+    0,
+    Math.min(availableSize.width, MAX_DISPLAY_WIDTH, maxWidthForViewport),
+  );
+  const canvasHeight = (canvasWidth * format.height) / format.width;
+  const scale = canvasWidth / format.width;
 
   function getPhotoAtY(y) {
     const currentPhotos = photosRef.current;
     return (
       currentPhotos.find((photo, index) => {
-        const { top, height } = getPhotoBounds(currentPhotos, index);
+        const { top, height } = getPhotoBounds(
+          currentPhotos,
+          index,
+          format.height,
+        );
         return y >= top && y < top + height;
       }) ?? currentPhotos.at(-1)
     );
@@ -397,7 +429,7 @@ export default function PhotoStack({
 
   function getLogicalPoint(event) {
     const bounds = canvasRef.current.getBoundingClientRect();
-    const logicalScale = bounds.width / LOGICAL_WIDTH;
+    const logicalScale = bounds.width / format.width;
 
     return {
       x: (event.clientX - bounds.left) / logicalScale,
@@ -424,7 +456,8 @@ export default function PhotoStack({
 
     const nextTransform = clampTransform(
       image,
-      photo.heightShare * LOGICAL_HEIGHT,
+      format.width,
+      photo.heightShare * format.height,
       zoom,
       position,
     );
@@ -449,6 +482,7 @@ export default function PhotoStack({
       handleWheelZoom(
         event,
         canvas,
+        format,
         photosRef,
         imagesRef,
         transformsRef,
@@ -457,7 +491,7 @@ export default function PhotoStack({
     canvas.addEventListener("wheel", wheelListener, { passive: false });
 
     return () => canvas.removeEventListener("wheel", wheelListener);
-  }, [hasPhotos, onTransformChange]);
+  }, [format, hasPhotos, onTransformChange]);
 
   function handleCanvasPointerDown(event) {
     if (event.pointerType === "mouse" && event.button !== 0) {
@@ -499,7 +533,11 @@ export default function PhotoStack({
       const photoIndex = photosRef.current.findIndex(
         (item) => item.id === photo.id,
       );
-      const { top, height } = getPhotoBounds(photosRef.current, photoIndex);
+      const { top, height } = getPhotoBounds(
+        photosRef.current,
+        photoIndex,
+        format.height,
+      );
       const centerY = top + height / 2;
 
       gestureRef.current = {
@@ -510,7 +548,7 @@ export default function PhotoStack({
         startZoom: transform.zoom,
         focalPoint: {
           x:
-            (midpoint.x - LOGICAL_WIDTH / 2 - transform.position.x) /
+            (midpoint.x - format.width / 2 - transform.position.x) /
             transform.zoom,
           y: (midpoint.y - centerY - transform.position.y) / transform.zoom,
         },
@@ -575,11 +613,15 @@ export default function PhotoStack({
     const photoIndex = photosRef.current.findIndex(
       (photo) => photo.id === gesture.photoId,
     );
-    const { top, height } = getPhotoBounds(photosRef.current, photoIndex);
+    const { top, height } = getPhotoBounds(
+      photosRef.current,
+      photoIndex,
+      format.height,
+    );
     const centerY = top + height / 2;
 
     applyTransform(gesture.photoId, zoom, {
-      x: midpoint.x - LOGICAL_WIDTH / 2 - gesture.focalPoint.x * zoom,
+      x: midpoint.x - format.width / 2 - gesture.focalPoint.x * zoom,
       y: midpoint.y - centerY - gesture.focalPoint.y * zoom,
     });
   }
@@ -721,10 +763,6 @@ export default function PhotoStack({
     setResizingBoundary(null);
   }
 
-  if (!hasPhotos) {
-    return <p className="empty-state">Nessuna foto selezionata.</p>;
-  }
-
   const order = dragOrder ?? photos.map((photo) => photo.id);
   const tops = new Map();
   let offset = 0;
@@ -744,126 +782,169 @@ export default function PhotoStack({
     }));
 
   return (
-    <div className="photo-stack-container">
-      <div className="photo-stack-actions">
-        <button type="button" onClick={onEqualizeHeights}>
-          Altezze uguali
-        </button>
-      </div>
-      <div className="photo-stack" ref={stackRef}>
-        <div
-          className="photo-canvas-layer"
-          ref={canvasRef}
-          onPointerDown={handleCanvasPointerDown}
-          onPointerMove={updateCanvasPointer}
-          onPointerUp={handleCanvasPointerUp}
-          onPointerCancel={handleCanvasPointerCancel}>
-          {scale > 0 && (
-            <Stage
-              key="photo-preview-stage"
-              width={containerWidth}
-              height={LOGICAL_HEIGHT * scale}
-              scaleX={scale}
-              scaleY={scale}>
-              <Layer key="photo-preview-layer" listening={false}>
-                {photoLayouts.map(({ photo, topShare }) => {
-                  const rowHeight = photo.heightShare * LOGICAL_HEIGHT;
-                  return (
-                    <PhotoCanvasItem
-                      key={photo.id}
-                      photo={photo}
-                      top={topShare * LOGICAL_HEIGHT}
-                      rowHeight={rowHeight}
-                      imagesRef={imagesRef}
-                      transformsRef={transformsRef}
-                      onTransformChange={onTransformChange}
-                    />
-                  );
-                })}
-              </Layer>
-            </Stage>
-          )}
-        </div>
-        {photoLayouts.map(({ photo, topShare }) => (
-          <div
-            className={[
-              "photo-overlay",
-              draggingId === photo.id ? "is-dragging" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            data-photo-id={photo.id}
-            key={photo.id}
-            style={{
-              top: `${topShare * 100}%`,
-              height: `${photo.heightShare * 100}%`,
-            }}>
-            <div className="photo-controls">
-              <button
-                className="drag-handle"
-                type="button"
-                aria-label={`Trascina per riordinare ${photo.name}`}
-                title="Trascina per riordinare"
-                onPointerDown={(event) => handlePointerDown(event, photo.id)}
-                onPointerMove={handleReorderPointerMove}
-                onPointerUp={() => finishReorder(true)}
-                onPointerCancel={() => finishReorder(false)}
-                onLostPointerCapture={() => finishReorder(true)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="8" cy="5" r="1.5" />
-                  <circle cx="16" cy="5" r="1.5" />
-                  <circle cx="8" cy="12" r="1.5" />
-                  <circle cx="16" cy="12" r="1.5" />
-                  <circle cx="8" cy="19" r="1.5" />
-                  <circle cx="16" cy="19" r="1.5" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                aria-label={`Rimuovi ${photo.name}`}
-                title="Rimuovi"
-                onClick={() => onRemove(photo.id)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
-                </svg>
-              </button>
-            </div>
-          </div>
+    <div className="photo-stack-container" ref={containerRef}>
+      <div
+        className="canvas-format-selector"
+        role="group"
+        aria-label="Formato canvas"
+      >
+        {CANVAS_FORMATS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={format.id === option.id}
+            title={`${option.id} — ${option.width} × ${option.height}`}
+            onClick={() => onFormatChange(option.id)}
+          >
+            {option.label}
+          </button>
         ))}
-        {!draggingId &&
-          heightBoundaries.map(({ index, position }) => (
-            <button
-              className={[
-                "height-divider",
-                resizingBoundary === index ? "is-resizing" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              key={photos[index].id}
-              type="button"
-              aria-label={`Regola altezza tra ${photos[index].name} e ${photos[index + 1].name}`}
-              title="Trascina per regolare l'altezza"
-              style={{ top: `${position * 100}%` }}
-              onPointerDown={(event) => handleHeightPointerDown(event, index)}
-              onPointerMove={updateHeightPointer}
-              onPointerUp={(event) => finishHeightPointer(event, true)}
-              onPointerCancel={(event) => finishHeightPointer(event, false)}>
-              <span className="height-divider-pill" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <path d="m7 10 5-5 5 5M7 14l5 5 5-5" />
-                </svg>
-              </span>
-            </button>
-          ))}
-        {draggingId && dragPoint && (
-          <img
-            className="drag-preview"
-            src={photos.find((photo) => photo.id === draggingId)?.url}
-            alt=""
-            style={{ left: dragPoint.x, top: dragPoint.y }}
-          />
+      </div>
+      <div className="photo-stack-actions">
+        {hasPhotos && (
+          <button type="button" onClick={onEqualizeHeights}>
+            Altezze uguali
+          </button>
         )}
       </div>
+      {hasPhotos ? (
+        <div className="photo-stack-frame">
+          <div
+            className="photo-stack"
+            ref={stackRef}
+            style={{
+              width: `${canvasWidth}px`,
+              height: `${canvasHeight}px`,
+            }}
+          >
+            <div
+              className="photo-canvas-layer"
+              ref={canvasRef}
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={updateCanvasPointer}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerCancel}
+            >
+              {scale > 0 && (
+                <Stage
+                  key="photo-preview-stage"
+                  width={canvasWidth}
+                  height={canvasHeight}
+                  scaleX={scale}
+                  scaleY={scale}
+                >
+                  <Layer key="photo-preview-layer" listening={false}>
+                    {photoLayouts.map(({ photo, topShare }) => {
+                      const rowHeight = photo.heightShare * format.height;
+                      return (
+                        <PhotoCanvasItem
+                          key={photo.id}
+                          photo={photo}
+                          logicalWidth={format.width}
+                          top={topShare * format.height}
+                          rowHeight={rowHeight}
+                          imagesRef={imagesRef}
+                          transformsRef={transformsRef}
+                          onTransformChange={onTransformChange}
+                        />
+                      );
+                    })}
+                  </Layer>
+                </Stage>
+              )}
+            </div>
+            {photoLayouts.map(({ photo, topShare }) => (
+              <div
+                className={[
+                  "photo-overlay",
+                  draggingId === photo.id ? "is-dragging" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                data-photo-id={photo.id}
+                key={photo.id}
+                style={{
+                  top: `${topShare * 100}%`,
+                  height: `${photo.heightShare * 100}%`,
+                }}
+              >
+                <div className="photo-controls">
+                  <button
+                    className="drag-handle"
+                    type="button"
+                    aria-label={`Trascina per riordinare ${photo.name}`}
+                    title="Trascina per riordinare"
+                    onPointerDown={(event) =>
+                      handlePointerDown(event, photo.id)
+                    }
+                    onPointerMove={handleReorderPointerMove}
+                    onPointerUp={() => finishReorder(true)}
+                    onPointerCancel={() => finishReorder(false)}
+                    onLostPointerCapture={() => finishReorder(true)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="8" cy="5" r="1.5" />
+                      <circle cx="16" cy="5" r="1.5" />
+                      <circle cx="8" cy="12" r="1.5" />
+                      <circle cx="16" cy="12" r="1.5" />
+                      <circle cx="8" cy="19" r="1.5" />
+                      <circle cx="16" cy="19" r="1.5" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Rimuovi ${photo.name}`}
+                    title="Rimuovi"
+                    onClick={() => onRemove(photo.id)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!draggingId &&
+              heightBoundaries.map(({ index, position }) => (
+                <button
+                  className={[
+                    "height-divider",
+                    resizingBoundary === index ? "is-resizing" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  key={photos[index].id}
+                  type="button"
+                  aria-label={`Regola altezza tra ${photos[index].name} e ${photos[index + 1].name}`}
+                  title="Trascina per regolare l'altezza"
+                  style={{ top: `${position * 100}%` }}
+                  onPointerDown={(event) =>
+                    handleHeightPointerDown(event, index)
+                  }
+                  onPointerMove={updateHeightPointer}
+                  onPointerUp={(event) => finishHeightPointer(event, true)}
+                  onPointerCancel={(event) => finishHeightPointer(event, false)}
+                >
+                  <span className="height-divider-pill" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="m7 10 5-5 5 5M7 14l5 5 5-5" />
+                    </svg>
+                  </span>
+                </button>
+              ))}
+            {draggingId && dragPoint && (
+              <img
+                className="drag-preview"
+                src={photos.find((photo) => photo.id === draggingId)?.url}
+                alt=""
+                style={{ left: dragPoint.x, top: dragPoint.y }}
+              />
+            )}
+          </div>
+        </div>
+      ) : (
+        <p className="empty-state">Nessuna foto selezionata.</p>
+      )}
     </div>
   );
 }

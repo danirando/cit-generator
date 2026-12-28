@@ -75,6 +75,23 @@ button:hover,
 .photo-stack-container {
   width: 100%;
   max-width: 600px;
+  margin-inline: auto;
+}
+
+.canvas-format-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.canvas-format-selector button {
+  padding: 0.4rem 0.65rem;
+}
+
+.canvas-format-selector button[aria-pressed="true"] {
+  border-color: #8bd5ff;
+  background: #193d59;
 }
 
 .photo-stack-actions {
@@ -83,12 +100,16 @@ button:hover,
   margin-bottom: 0.5rem;
 }
 
+.photo-stack-frame {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
 .photo-stack {
   position: relative;
-  display: block;
-  width: 100%;
+  flex: none;
   max-width: 600px;
-  aspect-ratio: 4 / 5;
   overflow: hidden;
   background: #222;
 }

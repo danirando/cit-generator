@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import PhotoStack from "./components/PhotoStack.jsx";
 import PhotoUploader from "./components/PhotoUploader.jsx";
+import {
+  CANVAS_FORMAT_STORAGE_KEY,
+  DEFAULT_CANVAS_FORMAT_ID,
+  getCanvasFormat,
+} from "./lib/formats.js";
 import { loadPhotos, savePhotos } from "./lib/storage.js";
 
 function normalizeHeightShares(photos) {
@@ -31,11 +36,30 @@ function equalizeHeightShares(photos) {
 
 export default function App() {
   const [photos, setPhotos] = useState([]);
+  const [canvasFormatId, setCanvasFormatId] = useState(() => {
+    try {
+      return getCanvasFormat(
+        window.localStorage.getItem(CANVAS_FORMAT_STORAGE_KEY),
+      ).id;
+    } catch (error) {
+      console.warn("Impossibile leggere il formato del canvas salvato.", error);
+      return DEFAULT_CANVAS_FORMAT_ID;
+    }
+  });
   const [restoreComplete, setRestoreComplete] = useState(false);
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [storageWarning, setStorageWarning] = useState("");
   const photoUrls = useRef(new Set());
+  const canvasFormat = getCanvasFormat(canvasFormatId);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CANVAS_FORMAT_STORAGE_KEY, canvasFormatId);
+    } catch (error) {
+      console.warn("Impossibile salvare il formato del canvas.", error);
+    }
+  }, [canvasFormatId]);
 
   useEffect(() => {
     const urls = photoUrls.current;
@@ -245,6 +269,8 @@ export default function App() {
             onFilesSelected={handleFilesSelected}
           />
           <PhotoStack
+            format={canvasFormat}
+            onFormatChange={setCanvasFormatId}
             photos={photos}
             onRemove={handleRemovePhoto}
             onReorder={handleReorderPhotos}
