@@ -52,7 +52,7 @@ button:hover,
   clip-path: inset(50%);
 }
 
-#photo-input:focus-visible + .upload-button {
+#photo-input:focus-visible+.upload-button {
   outline: 2px solid #eee;
   outline-offset: 3px;
 }
@@ -106,7 +106,7 @@ button:hover,
   -webkit-user-select: none;
 }
 
-.photo-canvas-layer > div {
+.photo-canvas-layer>div {
   display: block;
 }
 
@@ -260,4 +260,24 @@ button:hover,
 
 .empty-state {
   margin-top: 0;
+}
+
+.photo-overlay.is-dragging {
+  outline: 3px dashed #fff;
+  outline-offset: -3px;
+  background: rgb(255 255 255 / 0.15);
+}
+
+.drag-preview {
+  position: fixed;
+  z-index: 100;
+  width: 140px;
+  height: 90px;
+  object-fit: cover;
+  transform: translate(-50%, -115%);
+  border: 2px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.6);
+  opacity: 0.9;
+  pointer-events: none;
 }

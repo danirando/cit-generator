@@ -11,9 +11,7 @@ function normalizeHeightShares(photos) {
   const shares = photos.map((photo) => photo.heightShare);
 
   if (
-    shares.some(
-      (share) => !Number.isFinite(share) || share < 0.1 || share > 1,
-    )
+    shares.some((share) => !Number.isFinite(share) || share < 0.1 || share > 1)
   ) {
     const equalShare = 1 / photos.length;
     return photos.map((photo) => ({ ...photo, heightShare: equalShare }));
@@ -73,9 +71,7 @@ export default function App() {
               name,
               file,
               url,
-              zoom: Number.isFinite(zoom)
-                ? Math.min(4, Math.max(1, zoom))
-                : 1,
+              zoom: Number.isFinite(zoom) ? Math.min(4, Math.max(1, zoom)) : 1,
               position: {
                 x: Number.isFinite(position?.x) ? position.x : 0,
                 y: Number.isFinite(position?.y) ? position.y : 0,
@@ -88,7 +84,10 @@ export default function App() {
         setPhotos(normalizeHeightShares(restoredPhotos));
       } catch (error) {
         if (!cancelled) {
-          console.error("Impossibile ripristinare le foto da IndexedDB.", error);
+          console.error(
+            "Impossibile ripristinare le foto da IndexedDB.",
+            error,
+          );
           setPersistenceEnabled(false);
           setStorageWarning(
             "Archiviazione non disponibile: le foto saranno temporanee.",
@@ -170,30 +169,15 @@ export default function App() {
     URL.revokeObjectURL(photo.url);
     photoUrls.current.delete(photo.url);
     setPhotos((currentPhotos) =>
-      equalizeHeightShares(
-        currentPhotos.filter((item) => item.id !== id),
-      ),
+      equalizeHeightShares(currentPhotos.filter((item) => item.id !== id)),
     );
     setHasPendingChanges(true);
   }
 
-  function handleReorderPhotos(sourceId, targetId, placement) {
-    const sourceIndex = photos.findIndex((photo) => photo.id === sourceId);
-    const targetIndex = photos.findIndex((photo) => photo.id === targetId);
-
-    if (sourceIndex === -1 || targetIndex === -1 || sourceId === targetId) {
-      return;
-    }
-
-    const reorderedPhotos = [...photos];
-    const [movingPhoto] = reorderedPhotos.splice(sourceIndex, 1);
-    const targetPosition = reorderedPhotos.findIndex(
-      (photo) => photo.id === targetId,
+  function handleReorderPhotos(orderedIds) {
+    setPhotos((current) =>
+      orderedIds.map((id) => current.find((p) => p.id === id)),
     );
-    const insertionIndex = targetPosition + (placement === "after" ? 1 : 0);
-    reorderedPhotos.splice(insertionIndex, 0, movingPhoto);
-
-    setPhotos(reorderedPhotos);
     setHasPendingChanges(true);
   }
 
