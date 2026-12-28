@@ -53,7 +53,7 @@ export default function PhotoUploader({ photoCount, onFilesSelected }) {
       <label className="upload-button" htmlFor="photo-input">
         Seleziona foto
       </label>
-      <span className="photo-count">{photoCount}/4 foto</span>
+      <span className="photo-count">Puoi caricare fino a 4 foto</span>
       {message && (
         <p className="upload-message" role="status">
           {message}

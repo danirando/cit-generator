@@ -3,6 +3,34 @@ import PhotoStack from "./components/PhotoStack.jsx";
 import PhotoUploader from "./components/PhotoUploader.jsx";
 import { loadPhotos, savePhotos } from "./lib/storage.js";
 
+function normalizeHeightShares(photos) {
+  if (photos.length === 0) {
+    return [];
+  }
+
+  const shares = photos.map((photo) => photo.heightShare);
+
+  if (
+    shares.some(
+      (share) => !Number.isFinite(share) || share < 0.1 || share > 1,
+    )
+  ) {
+    const equalShare = 1 / photos.length;
+    return photos.map((photo) => ({ ...photo, heightShare: equalShare }));
+  }
+
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  return photos.map((photo) => ({
+    ...photo,
+    heightShare: photo.heightShare / total,
+  }));
+}
+
+function equalizeHeightShares(photos) {
+  const heightShare = photos.length > 0 ? 1 / photos.length : 0;
+  return photos.map((photo) => ({ ...photo, heightShare }));
+}
+
 export default function App() {
   const [photos, setPhotos] = useState([]);
   const [restoreComplete, setRestoreComplete] = useState(false);
@@ -32,7 +60,7 @@ export default function App() {
         }
 
         const restoredPhotos = storedPhotos.map(
-          ({ id, name, file, zoom, position }) => {
+          ({ id, name, file, zoom, position, heightShare }) => {
             if (!(file instanceof Blob)) {
               throw new Error(`File salvato non valido: ${name}`);
             }
@@ -52,11 +80,12 @@ export default function App() {
                 x: Number.isFinite(position?.x) ? position.x : 0,
                 y: Number.isFinite(position?.y) ? position.y : 0,
               },
+              heightShare,
             };
           },
         );
 
-        setPhotos(restoredPhotos);
+        setPhotos(normalizeHeightShares(restoredPhotos));
       } catch (error) {
         if (!cancelled) {
           console.error("Impossibile ripristinare le foto da IndexedDB.", error);
@@ -125,7 +154,9 @@ export default function App() {
       };
     });
 
-    setPhotos((currentPhotos) => [...currentPhotos, ...newPhotos]);
+    setPhotos((currentPhotos) =>
+      equalizeHeightShares([...currentPhotos, ...newPhotos]),
+    );
     setHasPendingChanges(true);
   }
 
@@ -139,7 +170,9 @@ export default function App() {
     URL.revokeObjectURL(photo.url);
     photoUrls.current.delete(photo.url);
     setPhotos((currentPhotos) =>
-      currentPhotos.filter((item) => item.id !== id),
+      equalizeHeightShares(
+        currentPhotos.filter((item) => item.id !== id),
+      ),
     );
     setHasPendingChanges(true);
   }
@@ -173,6 +206,44 @@ export default function App() {
     setHasPendingChanges(true);
   }
 
+  function handleHeightShareChange(index, requestedUpperShare) {
+    setPhotos((currentPhotos) => {
+      const upperPhoto = currentPhotos[index];
+      const lowerPhoto = currentPhotos[index + 1];
+
+      if (!upperPhoto || !lowerPhoto) {
+        return currentPhotos;
+      }
+
+      const pairTotal = upperPhoto.heightShare + lowerPhoto.heightShare;
+      const nextUpperShare = Math.min(
+        pairTotal - 0.1,
+        Math.max(0.1, requestedUpperShare),
+      );
+
+      if (nextUpperShare === upperPhoto.heightShare) {
+        return currentPhotos;
+      }
+
+      const nextPhotos = [...currentPhotos];
+      nextPhotos[index] = {
+        ...upperPhoto,
+        heightShare: nextUpperShare,
+      };
+      nextPhotos[index + 1] = {
+        ...lowerPhoto,
+        heightShare: pairTotal - nextUpperShare,
+      };
+      return nextPhotos;
+    });
+    setHasPendingChanges(true);
+  }
+
+  function handleEqualizeHeights() {
+    setPhotos(equalizeHeightShares(photos));
+    setHasPendingChanges(true);
+  }
+
   return (
     <main className="app">
       <h1>Citazioni Cinema</h1>
@@ -194,6 +265,8 @@ export default function App() {
             onRemove={handleRemovePhoto}
             onReorder={handleReorderPhotos}
             onTransformChange={handlePhotoTransformChange}
+            onHeightShareChange={handleHeightShareChange}
+            onEqualizeHeights={handleEqualizeHeights}
           />
         </>
       )}
