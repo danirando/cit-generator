@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Konva from "konva";
 import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
-import { CANVAS_FORMATS } from "../lib/formats.js";
 
 const MAX_DISPLAY_WIDTH = 600;
 const MAX_VIEWPORT_HEIGHT_RATIO = 0.75;
@@ -327,13 +326,11 @@ function handleWheelZoom(
 
 export default function PhotoStack({
   format,
-  onFormatChange,
   photos,
   onRemove,
   onReorder,
   onTransformChange,
   onHeightShareChange,
-  onEqualizeHeights,
 }) {
   const [draggingId, setDraggingId] = useState(null);
   const [resizingBoundary, setResizingBoundary] = useState(null);
@@ -365,8 +362,8 @@ export default function PhotoStack({
     function updateWidth() {
       const bounds = container.getBoundingClientRect();
       const nextSize = {
-        width: Math.min(bounds.width, MAX_DISPLAY_WIDTH),
-        height: window.innerHeight,
+        width: bounds.width,
+        height: bounds.height,
       };
 
       setAvailableSize((currentSize) =>
@@ -404,7 +401,11 @@ export default function PhotoStack({
   }, [photos]);
 
   const maxWidthForViewport =
-    (availableSize.height * MAX_VIEWPORT_HEIGHT_RATIO * format.width) /
+    (Math.min(
+      availableSize.height,
+      window.innerHeight * MAX_VIEWPORT_HEIGHT_RATIO,
+    ) *
+      format.width) /
     format.height;
   const canvasWidth = Math.max(
     0,
@@ -721,7 +722,7 @@ export default function PhotoStack({
     }
 
     event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.target.setPointerCapture(event.pointerId);
     heightGestureRef.current = {
       pointerId: event.pointerId,
       boundaryIndex,
@@ -783,30 +784,6 @@ export default function PhotoStack({
 
   return (
     <div className="photo-stack-container" ref={containerRef}>
-      <div
-        className="canvas-format-selector"
-        role="group"
-        aria-label="Formato canvas"
-      >
-        {CANVAS_FORMATS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={format.id === option.id}
-            title={`${option.id} — ${option.width} × ${option.height}`}
-            onClick={() => onFormatChange(option.id)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-      <div className="photo-stack-actions">
-        {hasPhotos && (
-          <button type="button" onClick={onEqualizeHeights}>
-            Altezze uguali
-          </button>
-        )}
-      </div>
       {hasPhotos ? (
         <div className="photo-stack-frame">
           <div
@@ -815,24 +792,21 @@ export default function PhotoStack({
             style={{
               width: `${canvasWidth}px`,
               height: `${canvasHeight}px`,
-            }}
-          >
+            }}>
             <div
               className="photo-canvas-layer"
               ref={canvasRef}
               onPointerDown={handleCanvasPointerDown}
               onPointerMove={updateCanvasPointer}
               onPointerUp={handleCanvasPointerUp}
-              onPointerCancel={handleCanvasPointerCancel}
-            >
+              onPointerCancel={handleCanvasPointerCancel}>
               {scale > 0 && (
                 <Stage
                   key="photo-preview-stage"
                   width={canvasWidth}
                   height={canvasHeight}
                   scaleX={scale}
-                  scaleY={scale}
-                >
+                  scaleY={scale}>
                   <Layer key="photo-preview-layer" listening={false}>
                     {photoLayouts.map(({ photo, topShare }) => {
                       const rowHeight = photo.heightShare * format.height;
@@ -866,8 +840,7 @@ export default function PhotoStack({
                 style={{
                   top: `${topShare * 100}%`,
                   height: `${photo.heightShare * 100}%`,
-                }}
-              >
+                }}>
                 <div className="photo-controls">
                   <button
                     className="drag-handle"
@@ -880,8 +853,7 @@ export default function PhotoStack({
                     onPointerMove={handleReorderPointerMove}
                     onPointerUp={() => finishReorder(true)}
                     onPointerCancel={() => finishReorder(false)}
-                    onLostPointerCapture={() => finishReorder(true)}
-                  >
+                    onLostPointerCapture={() => finishReorder(true)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <circle cx="8" cy="5" r="1.5" />
                       <circle cx="16" cy="5" r="1.5" />
@@ -895,8 +867,7 @@ export default function PhotoStack({
                     type="button"
                     aria-label={`Rimuovi ${photo.name}`}
                     title="Rimuovi"
-                    onClick={() => onRemove(photo.id)}
-                  >
+                    onClick={() => onRemove(photo.id)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3" />
                     </svg>
@@ -923,8 +894,9 @@ export default function PhotoStack({
                   }
                   onPointerMove={updateHeightPointer}
                   onPointerUp={(event) => finishHeightPointer(event, true)}
-                  onPointerCancel={(event) => finishHeightPointer(event, false)}
-                >
+                  onPointerCancel={(event) =>
+                    finishHeightPointer(event, false)
+                  }>
                   <span className="height-divider-pill" aria-hidden="true">
                     <svg viewBox="0 0 24 24">
                       <path d="m7 10 5-5 5 5M7 14l5 5 5-5" />

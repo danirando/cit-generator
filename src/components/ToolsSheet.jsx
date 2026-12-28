@@ -1,0 +1,203 @@
+import { useEffect } from "react";
+import { CANVAS_FORMATS } from "../lib/formats.js";
+
+const FORMAT_LABELS = {
+  "4:5": "4:5 – Post Instagram",
+  "3:4": "3:4 – Post IG (foto smartphone)",
+  "1:1": "1:1 – Post quadrato",
+  "9:16": "9:16 – Storie, Reel, TikTok",
+  "16:9": "16:9 – YouTube, X, desktop",
+};
+
+const TOOLS = [
+  { label: "Altezze uguali", icon: "equalize", onClick: "equalize" },
+  { label: "Aggiungi citazione", icon: "quote", disabled: true },
+  { label: "Font", icon: "font", disabled: true },
+  { label: "Centra in basso", icon: "center", disabled: true },
+  { label: "Preset cinema", icon: "cinema", disabled: true },
+  { label: "Esporta", icon: "export", disabled: true },
+];
+
+function ToolIcon({ name }) {
+  switch (name) {
+    case "equalize":
+      return (
+        <>
+          <rect x="4" y="3" width="16" height="18" rx="1" />
+          <path d="M4 9h16M4 15h16" />
+        </>
+      );
+    case "quote":
+      return (
+        <>
+          <text
+            x="3"
+            y="20"
+            fontFamily="Georgia, serif"
+            fontSize="19"
+            fontStyle="italic"
+            fill="currentColor"
+            stroke="none"
+          >
+            A
+          </text>
+          <path d="M19 4v8m-4-4h8" />
+        </>
+      );
+    case "font":
+      return (
+        <>
+          <text
+            x="2"
+            y="20"
+            fontFamily="Georgia, serif"
+            fontSize="19"
+            fill="currentColor"
+            stroke="none"
+          >
+            A
+          </text>
+          <path d="M19 5v14m-3-7h6" />
+        </>
+      );
+    case "center":
+      return (
+        <>
+          <path d="M4 5h16M7 9h10M5 13h14M8 17h8M3 21h18" />
+        </>
+      );
+    case "cinema":
+      return (
+        <>
+          <path d="M3 7h18v14H3zM3 7l2-4h16l-2 4M8 3l2 4m3-4 2 4m3-4 2 4" />
+        </>
+      );
+    case "export":
+      return (
+        <>
+          <path d="M5 10h14v11H5zM12 15V3m-4 4 4-4 4 4" />
+        </>
+      );
+    default:
+      return null;
+  }
+}
+
+function ToolButton({ label, icon, disabled = false, onClick }) {
+  return (
+    <button
+      className="tool-grid-button"
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <ToolIcon name={icon} />
+      </svg>
+      <span>{label}</span>
+      {disabled && <small>in arrivo</small>}
+    </button>
+  );
+}
+
+export default function ToolsSheet({
+  open,
+  formatId,
+  onFormatChange,
+  onEqualizeHeights,
+  onClose,
+}) {
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, open]);
+
+  return (
+    <div
+      className={`tools-backdrop${open ? " is-open" : " is-closing"}`}
+      onClick={(event) => {
+        if (open && event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <section
+        className={`tools-sheet${open ? " is-open" : " is-closing"}`}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!open}
+        aria-labelledby="tools-sheet-title"
+        inert={!open}
+      >
+        <div className="tools-sheet-header">
+          <h2 id="tools-sheet-title">Strumenti</h2>
+          <button
+            className="tools-close-button"
+            type="button"
+            aria-label="Chiudi strumenti"
+            onClick={onClose}
+            tabIndex={open ? 0 : -1}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="tools-sheet-content">
+          <div className="tool-format-field">
+            <label className="tool-label" htmlFor="canvas-format">
+              Formato canvas
+            </label>
+            <div className="format-select-control">
+              <select
+                id="canvas-format"
+                value={formatId}
+                onChange={(event) => onFormatChange(event.target.value)}
+                tabIndex={open ? 0 : -1}
+              >
+                {CANVAS_FORMATS.map((format) => (
+                  <option key={format.id} value={format.id}>
+                    {FORMAT_LABELS[format.id]}
+                  </option>
+                ))}
+              </select>
+              <svg
+                className="format-select-chevron"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m7 10 5 5 5-5" />
+              </svg>
+            </div>
+          </div>
+
+          <div className="tool-grid" aria-label="Strumenti canvas">
+            {TOOLS.map((tool) => (
+              <ToolButton
+                key={tool.label}
+                label={tool.label}
+                icon={tool.icon}
+                disabled={tool.disabled}
+                onClick={
+                  tool.onClick === "equalize" ? onEqualizeHeights : undefined
+                }
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

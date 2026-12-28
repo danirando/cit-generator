@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import PhotoStack from "./components/PhotoStack.jsx";
 import PhotoUploader from "./components/PhotoUploader.jsx";
+import ToolsSheet from "./components/ToolsSheet.jsx";
 import {
   CANVAS_FORMAT_STORAGE_KEY,
   DEFAULT_CANVAS_FORMAT_ID,
@@ -50,8 +51,21 @@ export default function App() {
   const [persistenceEnabled, setPersistenceEnabled] = useState(true);
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [storageWarning, setStorageWarning] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsMounted, setToolsMounted] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState("");
   const photoUrls = useRef(new Set());
+  const noticeTimer = useRef(null);
+  const toolsExitTimer = useRef(null);
   const canvasFormat = getCanvasFormat(canvasFormatId);
+
+  useEffect(
+    () => () => {
+      clearTimeout(noticeTimer.current);
+      clearTimeout(toolsExitTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     try {
@@ -252,33 +266,114 @@ export default function App() {
     setHasPendingChanges(true);
   }
 
+  function showUploadNotice(message) {
+    setUploadNotice(message);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setUploadNotice(""), 3000);
+  }
+
+  function openTools() {
+    clearTimeout(toolsExitTimer.current);
+    setToolsMounted(true);
+    setToolsOpen(true);
+  }
+
+  function closeTools() {
+    if (!toolsMounted || !toolsOpen) {
+      return;
+    }
+
+    setToolsOpen(false);
+    const reducedMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    toolsExitTimer.current = setTimeout(
+      () => setToolsMounted(false),
+      reducedMotion ? 0 : 400,
+    );
+  }
+
   return (
     <main className="app">
-      <h1>Citazioni Cinema</h1>
-      {storageWarning && (
-        <p className="storage-warning" role="status">
-          {storageWarning}
-        </p>
-      )}
-      {!restoreComplete ? (
-        <p role="status">Ripristino delle foto...</p>
-      ) : (
-        <>
+      <header className="app-header">
+        <h1 className="logo">Citerator</h1>
+        <div className="app-header-actions">
           <PhotoUploader
             photoCount={photos.length}
             onFilesSelected={handleFilesSelected}
+            onNotice={showUploadNotice}
+            disabled={!restoreComplete}
           />
+          <button
+            className="toolbar-button"
+            type="button"
+            aria-label="Annulla"
+            disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2" />
+            </svg>
+            <span>Annulla</span>
+          </button>
+          <button
+            className="toolbar-button"
+            type="button"
+            aria-label="Ripeti"
+            disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m15 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h2" />
+            </svg>
+            <span>Ripeti</span>
+          </button>
+          <button
+            className="toolbar-button"
+            type="button"
+            aria-label="Strumenti"
+            aria-haspopup="dialog"
+            aria-expanded={toolsOpen}
+            onClick={toolsOpen ? closeTools : openTools}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M7 14v6" />
+              <circle cx="15" cy="7" r="2" />
+              <circle cx="9" cy="17" r="2" />
+            </svg>
+            <span>Strumenti</span>
+          </button>
+        </div>
+      </header>
+      {!restoreComplete ? (
+        <p className="app-status" role="status">
+          Ripristino delle foto...
+        </p>
+      ) : storageWarning ? (
+        <p className="app-status storage-warning" role="status">
+          {storageWarning}
+        </p>
+      ) : null}
+      <section className="app-canvas-area" aria-label="Anteprima canvas">
+        {restoreComplete && (
           <PhotoStack
             format={canvasFormat}
-            onFormatChange={setCanvasFormatId}
             photos={photos}
             onRemove={handleRemovePhoto}
             onReorder={handleReorderPhotos}
             onTransformChange={handlePhotoTransformChange}
             onHeightShareChange={handleHeightShareChange}
-            onEqualizeHeights={handleEqualizeHeights}
           />
-        </>
+        )}
+        {uploadNotice && (
+          <div className="upload-banner" role="status">
+            {uploadNotice}
+          </div>
+        )}
+      </section>
+      {toolsMounted && (
+        <ToolsSheet
+          open={toolsOpen}
+          formatId={canvasFormatId}
+          onFormatChange={setCanvasFormatId}
+          onEqualizeHeights={handleEqualizeHeights}
+          onClose={closeTools}
+        />
       )}
     </main>
   );
