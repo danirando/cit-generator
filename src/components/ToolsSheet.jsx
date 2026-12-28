@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { CANVAS_FORMATS } from "../lib/formats.js";
+import { exportImage } from "../lib/exportImage.js";
 
 const FORMAT_LABELS = {
   "4:5": "4:5 – Post Instagram",
@@ -19,7 +20,7 @@ const TOOLS = [
     onClick: "centerQuotes",
   },
   { label: "Preset cinema", icon: "cinema", disabled: true },
-  { label: "Esporta", icon: "export", disabled: true },
+  { label: "Esporta", icon: "export", onClick: "export" },
 ];
 
 function ToolIcon({ name }) {
@@ -41,8 +42,7 @@ function ToolIcon({ name }) {
             fontSize="19"
             fontStyle="italic"
             fill="currentColor"
-            stroke="none"
-          >
+            stroke="none">
             A
           </text>
           <path d="M19 4v8m-4-4h8" />
@@ -88,8 +88,7 @@ function ToolButton({
       type="button"
       aria-label={label}
       disabled={disabled}
-      onClick={onClick}
-    >
+      onClick={onClick}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <ToolIcon name={icon} />
       </svg>
@@ -130,6 +129,7 @@ export default function ToolsSheet({
     addQuote: onAddQuote,
     editQuote: onEditQuote,
     centerQuotes: onCenterQuotes,
+    export: exportImage,
   };
 
   return (
@@ -139,16 +139,14 @@ export default function ToolsSheet({
         if (open && event.target === event.currentTarget) {
           onClose();
         }
-      }}
-    >
+      }}>
       <section
         className={`tools-sheet${open ? " is-open" : " is-closing"}`}
         role="dialog"
         aria-modal="true"
         aria-hidden={!open}
         aria-labelledby="tools-sheet-title"
-        inert={!open}
-      >
+        inert={!open}>
         <div className="tools-sheet-header">
           <h2 id="tools-sheet-title">Strumenti</h2>
           <button
@@ -156,8 +154,7 @@ export default function ToolsSheet({
             type="button"
             aria-label="Chiudi strumenti"
             onClick={onClose}
-            tabIndex={open ? 0 : -1}
-          >
+            tabIndex={open ? 0 : -1}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" />
             </svg>
@@ -174,8 +171,7 @@ export default function ToolsSheet({
                 id="canvas-format"
                 value={formatId}
                 onChange={(event) => onFormatChange(event.target.value)}
-                tabIndex={open ? 0 : -1}
-              >
+                tabIndex={open ? 0 : -1}>
                 {CANVAS_FORMATS.map((format) => (
                   <option key={format.id} value={format.id}>
                     {FORMAT_LABELS[format.id]}
@@ -185,8 +181,7 @@ export default function ToolsSheet({
               <svg
                 className="format-select-chevron"
                 viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
+                aria-hidden="true">
                 <path d="m7 10 5 5 5-5" />
               </svg>
             </div>
@@ -199,8 +194,7 @@ export default function ToolsSheet({
                 label={tool.label}
                 icon={tool.icon}
                 disabled={
-                  tool.disabled ||
-                  (tool.onClick === "editQuote" && !hasQuotes)
+                  tool.disabled || (tool.onClick === "editQuote" && !hasQuotes)
                 }
                 comingSoon={tool.disabled}
                 onClick={toolActions[tool.onClick]}

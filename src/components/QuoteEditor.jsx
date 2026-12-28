@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { QUOTE_FONT_FAMILIES, SCENE_LABELS } from "../lib/quotes.js";
 
 function ColorField({ label, value, onChange }) {
@@ -28,6 +29,69 @@ function RangeField({ label, value, min, max, step = 1, onChange }) {
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>
+  );
+}
+
+function FontSizeField({ value, onChange }) {
+  const min = 12;
+  const max = 240;
+  const [inputValue, setInputValue] = useState(String(value));
+
+  function handleInputChange(event) {
+    const nextValue = event.target.value;
+    setInputValue(nextValue);
+
+    if (nextValue === "") {
+      return;
+    }
+
+    const numericValue = Number(nextValue);
+    if (numericValue >= min && numericValue <= max) {
+      onChange(numericValue);
+    }
+  }
+
+  function commitInputValue() {
+    const numericValue = Number(inputValue);
+    if (!Number.isFinite(numericValue)) {
+      setInputValue(String(value));
+      return;
+    }
+
+    const boundedValue = Math.min(max, Math.max(min, numericValue));
+    setInputValue(String(boundedValue));
+    onChange(boundedValue);
+  }
+
+  return (
+    <div className="quote-control quote-font-size-control">
+      <label htmlFor="quote-font-size">Dimensione</label>
+      <div className="quote-font-size-inputs">
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={1}
+          value={value}
+          aria-label="Dimensione font"
+          onChange={(event) => {
+            const nextValue = Number(event.target.value);
+            setInputValue(String(nextValue));
+            onChange(nextValue);
+          }}
+        />
+        <input
+          id="quote-font-size"
+          type="number"
+          min={min}
+          max={max}
+          step={1}
+          value={inputValue}
+          onChange={handleInputChange}
+          onBlur={commitInputValue}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -160,11 +224,9 @@ export default function QuoteEditor({
               ))}
             </select>
           </label>
-          <RangeField
-            label="Dimensione"
+          <FontSizeField
+            key={quote.id}
             value={style.fontSize}
-            min={12}
-            max={240}
             onChange={(value) => updateStyle("fontSize", value)}
           />
           <ColorField

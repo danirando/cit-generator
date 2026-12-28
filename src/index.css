@@ -858,6 +858,31 @@ button:hover,
   font-variant-numeric: tabular-nums;
 }
 
+.quote-font-size-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quote-font-size-inputs input[type="range"] {
+  width: 100%;
+  min-height: 32px;
+  accent-color: #8bd5ff;
+}
+
+.quote-font-size-inputs input[type="number"] {
+  min-height: 44px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  padding: 0.4rem;
+  background: #292929;
+  color: #eee;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .quote-toggle-group {
   display: flex;
   min-height: 44px;
