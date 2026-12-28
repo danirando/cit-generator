@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import PhotoStack from "./components/PhotoStack.jsx";
 import PhotoUploader from "./components/PhotoUploader.jsx";
+import QuoteEditor from "./components/QuoteEditor.jsx";
 import ToolsSheet from "./components/ToolsSheet.jsx";
 import {
   CANVAS_FORMAT_STORAGE_KEY,
@@ -8,6 +9,12 @@ import {
   getCanvasFormat,
 } from "./lib/formats.js";
 import { loadPhotos, savePhotos } from "./lib/storage.js";
+import ConfirmDialog from "./components/ConfirmDialog.jsx";
+import {
+  createQuote,
+  normalizeQuote,
+  SCENE_LABELS,
+} from "./lib/quotes.js";
 
 function normalizeHeightShares(photos) {
   if (photos.length === 0) {
@@ -54,6 +61,12 @@ export default function App() {
   const [toolsOpen, setToolsOpen] = useState(false);
   const [toolsMounted, setToolsMounted] = useState(false);
   const [uploadNotice, setUploadNotice] = useState("");
+  const [quoteEditorMode, setQuoteEditorMode] = useState(null);
+  const [draftQuote, setDraftQuote] = useState(null);
+  const [draftPhotoId, setDraftPhotoId] = useState(null);
+  const [selectedQuoteId, setSelectedQuoteId] = useState(null);
+  const [selectedQuotePhotoId, setSelectedQuotePhotoId] = useState(null);
+  const [photoToRemove, setPhotoToRemove] = useState(null);
   const photoUrls = useRef(new Set());
   const noticeTimer = useRef(null);
   const toolsExitTimer = useRef(null);
@@ -96,7 +109,15 @@ export default function App() {
         }
 
         const restoredPhotos = storedPhotos.map(
-          ({ id, name, file, zoom, position, heightShare }) => {
+          ({
+            id,
+            name,
+            file,
+            zoom,
+            position,
+            heightShare,
+            quotes,
+          }) => {
             if (!(file instanceof Blob)) {
               throw new Error(`File salvato non valido: ${name}`);
             }
@@ -115,6 +136,7 @@ export default function App() {
                 y: Number.isFinite(position?.y) ? position.y : 0,
               },
               heightShare,
+              quotes: Array.isArray(quotes) ? quotes.map(normalizeQuote) : [],
             };
           },
         );
@@ -188,6 +210,7 @@ export default function App() {
         url,
         zoom: 1,
         position: { x: 0, y: 0 },
+        quotes: [],
       };
     });
 
@@ -209,6 +232,21 @@ export default function App() {
     setPhotos((currentPhotos) =>
       equalizeHeightShares(currentPhotos.filter((item) => item.id !== id)),
     );
+    if (selectedQuotePhotoId === id) {
+      setSelectedQuoteId(null);
+      setSelectedQuotePhotoId(null);
+      setQuoteEditorMode(null);
+    }
+    if (draftPhotoId === id) {
+      const nextPhoto = photos.find((item) => item.id !== id);
+      if (nextPhoto) {
+        setDraftPhotoId(nextPhoto.id);
+      } else {
+        setDraftQuote(null);
+        setDraftPhotoId(null);
+        setQuoteEditorMode(null);
+      }
+    }
     setHasPendingChanges(true);
   }
 
@@ -266,6 +304,204 @@ export default function App() {
     setHasPendingChanges(true);
   }
 
+  function handleStartQuote() {
+    closeTools();
+    if (photos.length === 0) {
+      showUploadNotice("Seleziona prima una foto per aggiungere una citazione.");
+      return;
+    }
+    if (draftQuote) {
+      setSelectedQuoteId(draftQuote.id);
+      setSelectedQuotePhotoId(draftPhotoId);
+      setQuoteEditorMode("create");
+      return;
+    }
+
+    const quote = createQuote();
+    setDraftQuote(quote);
+    setDraftPhotoId(photos[0].id);
+    setSelectedQuoteId(quote.id);
+    setSelectedQuotePhotoId(photos[0].id);
+    setQuoteEditorMode("create");
+  }
+
+  function handleQuoteSelect(photoId, quoteId, openEditor = true) {
+    const isDraft = draftQuote?.id === quoteId;
+    setSelectedQuoteId(quoteId);
+    setSelectedQuotePhotoId(photoId);
+    if (openEditor) {
+      setQuoteEditorMode(isDraft ? "create" : "edit");
+    }
+    if (isDraft) {
+      setDraftPhotoId(photoId);
+    }
+  }
+
+  function handleQuoteChange(patch) {
+    if (quoteEditorMode === "create") {
+      setDraftQuote((current) =>
+        current
+          ? {
+              ...current,
+              ...patch,
+              style: patch.style
+                ? { ...current.style, ...patch.style }
+                : current.style,
+            }
+          : current,
+      );
+      return;
+    }
+
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) =>
+        photo.id !== selectedQuotePhotoId
+          ? photo
+          : {
+              ...photo,
+              quotes: photo.quotes.map((quote) =>
+                quote.id === selectedQuoteId
+                  ? {
+                      ...quote,
+                      ...patch,
+                      style: patch.style
+                        ? { ...quote.style, ...patch.style }
+                        : quote.style,
+                    }
+                  : quote,
+              ),
+            },
+      ),
+    );
+    setHasPendingChanges(true);
+  }
+
+  function handleQuotePositionChange(photoId, quoteId, position) {
+    if (draftQuote?.id === quoteId) {
+      setDraftQuote((current) => ({ ...current, position }));
+      return;
+    }
+
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) =>
+        photo.id !== photoId
+          ? photo
+          : {
+              ...photo,
+              quotes: photo.quotes.map((quote) =>
+                quote.id === quoteId ? { ...quote, position } : quote,
+              ),
+            },
+      ),
+    );
+    setHasPendingChanges(true);
+  }
+
+  function handleQuoteSave() {
+    if (!draftQuote?.text.trim() || !draftPhotoId) {
+      return;
+    }
+
+    const photoExists = photos.some((photo) => photo.id === draftPhotoId);
+    if (!photoExists) {
+      showUploadNotice("La foto selezionata non è più disponibile.");
+      return;
+    }
+
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) =>
+        photo.id === draftPhotoId
+          ? { ...photo, quotes: [...photo.quotes, draftQuote] }
+          : photo,
+      ),
+    );
+    setHasPendingChanges(true);
+    setSelectedQuoteId(draftQuote.id);
+    setSelectedQuotePhotoId(draftPhotoId);
+    setDraftQuote(null);
+    setQuoteEditorMode("edit");
+  }
+
+  function handleQuoteDelete() {
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) =>
+        photo.id !== selectedQuotePhotoId
+          ? photo
+          : {
+              ...photo,
+              quotes: photo.quotes.filter(
+                (quote) => quote.id !== selectedQuoteId,
+              ),
+            },
+      ),
+    );
+    setHasPendingChanges(true);
+    setSelectedQuoteId(null);
+    setSelectedQuotePhotoId(null);
+    setQuoteEditorMode(null);
+  }
+
+  function handleCenterQuotes() {
+    const bottomPosition = { x: 0.5, y: 0.96 };
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) => ({
+        ...photo,
+        quotes: photo.quotes.map((quote) => ({
+          ...quote,
+          position: bottomPosition,
+        })),
+      })),
+    );
+    if (draftQuote) {
+      setDraftQuote((current) => ({ ...current, position: bottomPosition }));
+    }
+    setHasPendingChanges(true);
+    closeTools();
+  }
+
+  function handleEditQuote() {
+    closeTools();
+    const selectedQuote = photos
+      .find((photo) => photo.id === selectedQuotePhotoId)
+      ?.quotes.find((quote) => quote.id === selectedQuoteId);
+    if (selectedQuote) {
+      setQuoteEditorMode("edit");
+      return;
+    }
+
+    if (photos.some((photo) => photo.quotes.length > 0)) {
+      setQuoteEditorMode("select");
+    }
+  }
+
+  function handleChooseQuote(key) {
+    const selected = photos
+      .flatMap((photo) =>
+        photo.quotes.map((quote) => ({ photoId: photo.id, quote })),
+      )
+      .find(({ photoId, quote }) => `${photoId}:${quote.id}` === key);
+
+    if (!selected) {
+      showUploadNotice("La citazione selezionata non è più disponibile.");
+      setQuoteEditorMode(null);
+      return;
+    }
+
+    setSelectedQuotePhotoId(selected.photoId);
+    setSelectedQuoteId(selected.quote.id);
+    setQuoteEditorMode("edit");
+  }
+
+  function closeQuoteEditor() {
+    if (quoteEditorMode === "create") {
+      setDraftQuote(null);
+      setDraftPhotoId(null);
+      setSelectedQuoteId(null);
+      setSelectedQuotePhotoId(null);
+    }
+    setQuoteEditorMode(null);
+  }
+
   function showUploadNotice(message) {
     setUploadNotice(message);
     clearTimeout(noticeTimer.current);
@@ -292,6 +528,21 @@ export default function App() {
       reducedMotion ? 0 : 400,
     );
   }
+
+  const quoteBeingEdited =
+    quoteEditorMode === "create"
+      ? draftQuote
+      : quoteEditorMode === "edit"
+        ? photos
+          .find((photo) => photo.id === selectedQuotePhotoId)
+            ?.quotes.find((quote) => quote.id === selectedQuoteId)
+        : null;
+  const availableQuotes = photos.flatMap((photo, photoIndex) =>
+    photo.quotes.map((quote) => ({
+      key: `${photo.id}:${quote.id}`,
+      label: `${SCENE_LABELS[photoIndex]} — ${quote.text.slice(0, 60)}`,
+    })),
+  );
 
   return (
     <main className="app">
@@ -354,10 +605,15 @@ export default function App() {
           <PhotoStack
             format={canvasFormat}
             photos={photos}
-            onRemove={handleRemovePhoto}
+            draftQuote={draftQuote}
+            draftPhotoId={draftPhotoId}
+            selectedQuoteId={selectedQuoteId}
+            onRemove={setPhotoToRemove}
             onReorder={handleReorderPhotos}
             onTransformChange={handlePhotoTransformChange}
             onHeightShareChange={handleHeightShareChange}
+            onQuoteSelect={handleQuoteSelect}
+            onQuotePositionChange={handleQuotePositionChange}
           />
         )}
         {uploadNotice && (
@@ -366,13 +622,45 @@ export default function App() {
           </div>
         )}
       </section>
+      {quoteEditorMode && (quoteBeingEdited || quoteEditorMode === "select") && (
+        <QuoteEditor
+          mode={quoteEditorMode}
+          quote={quoteBeingEdited}
+          photos={photos}
+          photoId={draftPhotoId ?? selectedQuotePhotoId}
+          availableQuotes={availableQuotes}
+          onSelectCitation={handleChooseQuote}
+          onPhotoChange={(photoId) => {
+            setDraftPhotoId(photoId);
+            setSelectedQuotePhotoId(photoId);
+          }}
+          onChange={handleQuoteChange}
+          onSave={handleQuoteSave}
+          onDelete={handleQuoteDelete}
+          onClose={closeQuoteEditor}
+        />
+      )}
       {toolsMounted && (
         <ToolsSheet
           open={toolsOpen}
           formatId={canvasFormatId}
           onFormatChange={setCanvasFormatId}
           onEqualizeHeights={handleEqualizeHeights}
+          onAddQuote={handleStartQuote}
+          onEditQuote={handleEditQuote}
+          onCenterQuotes={handleCenterQuotes}
+          hasQuotes={availableQuotes.length > 0}
           onClose={closeTools}
+        />
+      )}
+      {photoToRemove && (
+        <ConfirmDialog
+          message="Eliminare questa foto?"
+          onCancel={() => setPhotoToRemove(null)}
+          onConfirm={() => {
+            handleRemovePhoto(photoToRemove);
+            setPhotoToRemove(null);
+          }}
         />
       )}
     </main>

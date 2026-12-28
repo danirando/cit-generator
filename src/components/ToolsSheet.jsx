@@ -11,9 +11,13 @@ const FORMAT_LABELS = {
 
 const TOOLS = [
   { label: "Altezze uguali", icon: "equalize", onClick: "equalize" },
-  { label: "Aggiungi citazione", icon: "quote", disabled: true },
-  { label: "Font", icon: "font", disabled: true },
-  { label: "Centra in basso", icon: "center", disabled: true },
+  { label: "Aggiungi citazione", icon: "quote", onClick: "addQuote" },
+  { label: "Modifica citazione", icon: "edit", onClick: "editQuote" },
+  {
+    label: "Centra testi in basso",
+    icon: "center",
+    onClick: "centerQuotes",
+  },
   { label: "Preset cinema", icon: "cinema", disabled: true },
   { label: "Esporta", icon: "export", disabled: true },
 ];
@@ -44,21 +48,9 @@ function ToolIcon({ name }) {
           <path d="M19 4v8m-4-4h8" />
         </>
       );
-    case "font":
+    case "edit":
       return (
-        <>
-          <text
-            x="2"
-            y="20"
-            fontFamily="Georgia, serif"
-            fontSize="19"
-            fill="currentColor"
-            stroke="none"
-          >
-            A
-          </text>
-          <path d="M19 5v14m-3-7h6" />
-        </>
+        <path d="m4 16.5-.8 3.3 3.3-.8L19 6.5 16.5 4 4 16.5ZM14.8 5.7l3.5 3.5" />
       );
     case "center":
       return (
@@ -83,7 +75,13 @@ function ToolIcon({ name }) {
   }
 }
 
-function ToolButton({ label, icon, disabled = false, onClick }) {
+function ToolButton({
+  label,
+  icon,
+  disabled = false,
+  comingSoon = false,
+  onClick,
+}) {
   return (
     <button
       className="tool-grid-button"
@@ -96,7 +94,7 @@ function ToolButton({ label, icon, disabled = false, onClick }) {
         <ToolIcon name={icon} />
       </svg>
       <span>{label}</span>
-      {disabled && <small>in arrivo</small>}
+      {comingSoon && <small>in arrivo</small>}
     </button>
   );
 }
@@ -106,6 +104,10 @@ export default function ToolsSheet({
   formatId,
   onFormatChange,
   onEqualizeHeights,
+  onAddQuote,
+  onEditQuote,
+  onCenterQuotes,
+  hasQuotes,
   onClose,
 }) {
   useEffect(() => {
@@ -122,6 +124,13 @@ export default function ToolsSheet({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, open]);
+
+  const toolActions = {
+    equalize: onEqualizeHeights,
+    addQuote: onAddQuote,
+    editQuote: onEditQuote,
+    centerQuotes: onCenterQuotes,
+  };
 
   return (
     <div
@@ -189,10 +198,12 @@ export default function ToolsSheet({
                 key={tool.label}
                 label={tool.label}
                 icon={tool.icon}
-                disabled={tool.disabled}
-                onClick={
-                  tool.onClick === "equalize" ? onEqualizeHeights : undefined
+                disabled={
+                  tool.disabled ||
+                  (tool.onClick === "editQuote" && !hasQuotes)
                 }
+                comingSoon={tool.disabled}
+                onClick={toolActions[tool.onClick]}
               />
             ))}
           </div>

@@ -1,6 +1,20 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import Konva from "konva";
-import { Group, Image as KonvaImage, Layer, Rect, Stage } from "react-konva";
+import {
+  Group,
+  Image as KonvaImage,
+  Layer,
+  Rect,
+  Stage,
+  Text,
+} from "react-konva";
+import { waitForQuoteFonts } from "../lib/quotes.js";
 
 const MAX_DISPLAY_WIDTH = 600;
 const MAX_VIEWPORT_HEIGHT_RATIO = 0.75;
@@ -243,6 +257,164 @@ function PhotoCanvasItem({
   );
 }
 
+function QuoteCanvasItem({
+  quote,
+  logicalWidth,
+  scale,
+  rowHeight,
+  groupTop,
+  onSelect,
+  onPositionChange,
+  onTextHeightChange,
+  onDragStart,
+  onDragEnd,
+}) {
+  const textRef = useRef(null);
+  const [textHeight, setTextHeight] = useState(0);
+  const [textScale, setTextScale] = useState(1);
+  const { style } = quote;
+  const width = logicalWidth * 0.88;
+  const fontStyle = [
+    style.bold ? "bold" : "",
+    style.italic ? "italic" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  useLayoutEffect(() => {
+    const node = textRef.current;
+    const height = node?.height();
+    if (Number.isFinite(height) && height > 0) {
+      const nextScale = Math.min(1, rowHeight / height);
+      const visibleHeight = height * nextScale;
+      const visibleWidth = width * nextScale;
+      setTextHeight(height);
+      setTextScale(nextScale);
+      onTextHeightChange(quote.id, visibleHeight, nextScale);
+
+      const nextPosition = {
+        x: Math.min(
+          1 - visibleWidth / (2 * logicalWidth),
+          Math.max(visibleWidth / (2 * logicalWidth), quote.position.x),
+        ),
+        y: Math.min(
+          1,
+          Math.max(visibleHeight / rowHeight, quote.position.y),
+        ),
+      };
+      if (
+        Math.abs(nextPosition.x - quote.position.x) > 0.000001 ||
+        Math.abs(nextPosition.y - quote.position.y) > 0.000001
+      ) {
+        node.position({
+          x: nextPosition.x * logicalWidth,
+          y: nextPosition.y * rowHeight,
+        });
+        onPositionChange(nextPosition);
+      }
+    }
+  }, [
+    logicalWidth,
+    onTextHeightChange,
+    onPositionChange,
+    quote.id,
+    quote.position.x,
+    quote.position.y,
+    quote.text,
+    rowHeight,
+    style.bold,
+    style.fontFamily,
+    style.fontSize,
+    style.italic,
+    style.underline,
+    width,
+  ]);
+
+  function commitPosition(node) {
+    onPositionChange({
+      x: node.x() / logicalWidth,
+      y: node.y() / rowHeight,
+    });
+  }
+
+  return (
+    <Text
+      ref={textRef}
+      name="quote-text"
+      x={quote.position.x * logicalWidth}
+      y={quote.position.y * rowHeight}
+      offsetX={width / 2}
+      offsetY={textHeight}
+      width={width}
+      scaleX={textScale}
+      scaleY={textScale}
+      text={quote.text}
+      align="center"
+      wrap="word"
+      fontFamily={style.fontFamily}
+      fontSize={style.fontSize}
+      fontStyle={fontStyle || "normal"}
+      textDecoration={style.underline ? "underline" : ""}
+      fill={style.fill}
+      stroke={style.stroke}
+      strokeWidth={style.strokeWidth}
+      fillAfterStrokeEnabled
+      shadowColor={style.shadowEnabled ? style.shadowColor : undefined}
+      shadowBlur={style.shadowEnabled ? style.shadowBlur : 0}
+      shadowOpacity={style.shadowEnabled ? style.shadowOpacity : 0}
+      shadowOffsetX={style.shadowEnabled ? style.shadowOffsetX : 0}
+      shadowOffsetY={style.shadowEnabled ? style.shadowOffsetY : 0}
+      draggable
+      dragBoundFunc={function boundQuotePosition(position) {
+        const nodeWidth = this.width() * this.scaleX();
+        const nodeHeight = this.height() * this.scaleY();
+        const sceneTop = groupTop * scale;
+        const scaledRowHeight = rowHeight * scale;
+        return {
+          x: Math.min(
+            (logicalWidth - nodeWidth / 2) * scale,
+            Math.max((nodeWidth / 2) * scale, position.x),
+          ),
+          y:
+            sceneTop +
+            Math.min(
+              scaledRowHeight,
+              Math.max(
+                Math.min(nodeHeight, rowHeight) * scale,
+                position.y - sceneTop,
+              ),
+            ),
+        };
+      }}
+      onPointerDown={(event) => {
+        event.cancelBubble = true;
+        event.evt.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.cancelBubble = true;
+        onSelect();
+      }}
+      onTap={(event) => {
+        event.cancelBubble = true;
+        onSelect();
+      }}
+      onDragStart={(event) => {
+        event.cancelBubble = true;
+        onSelect(false);
+        onDragStart();
+      }}
+      onDragMove={(event) => {
+        event.cancelBubble = true;
+      }}
+      onDragEnd={(event) => {
+        event.cancelBubble = true;
+        commitPosition(event.target);
+        onDragEnd();
+      }}
+    />
+  );
+}
+
 function getDistance(first, second) {
   return Math.hypot(second.x - first.x, second.y - first.y);
 }
@@ -327,19 +499,30 @@ function handleWheelZoom(
 export default function PhotoStack({
   format,
   photos,
+  draftQuote,
+  draftPhotoId,
+  selectedQuoteId,
   onRemove,
   onReorder,
   onTransformChange,
   onHeightShareChange,
+  onQuoteSelect,
+  onQuotePositionChange,
 }) {
   const [draggingId, setDraggingId] = useState(null);
   const [resizingBoundary, setResizingBoundary] = useState(null);
   const [dragOrder, setDragOrder] = useState(null);
   const [dragPoint, setDragPoint] = useState(null);
+  const [draggingQuoteId, setDraggingQuoteId] = useState(null);
   const [availableSize, setAvailableSize] = useState({ width: 0, height: 0 });
+  const [quoteTextHeights, setQuoteTextHeights] = useState({});
+  const [quoteTextScales, setQuoteTextScales] = useState({});
+  const [fontsReady, setFontsReady] = useState(false);
+  const [fontLoadError, setFontLoadError] = useState(false);
   const containerRef = useRef(null);
   const stackRef = useRef(null);
   const canvasRef = useRef(null);
+  const stageRef = useRef(null);
   const imagesRef = useRef(new Map());
   const transformsRef = useRef(new Map());
   const photosRef = useRef(photos);
@@ -348,9 +531,40 @@ export default function PhotoStack({
   const heightGestureRef = useRef(null);
   const hasPhotos = photos.length > 0;
 
+  const handleQuoteTextHeightChange = useCallback((quoteId, height, scale) => {
+    setQuoteTextHeights((current) =>
+      current[quoteId] === height
+        ? current
+        : { ...current, [quoteId]: height },
+    );
+    setQuoteTextScales((current) =>
+      current[quoteId] === scale ? current : { ...current, [quoteId]: scale },
+    );
+  }, []);
+
   useLayoutEffect(() => {
     photosRef.current = photos;
   }, [photos]);
+
+  useEffect(() => {
+    let active = true;
+    waitForQuoteFonts()
+      .then(() => {
+        if (active) {
+          setFontsReady(true);
+        }
+      })
+      .catch((error) => {
+        console.error("Impossibile caricare i font delle citazioni.", error);
+        if (active) {
+          setFontLoadError(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -497,6 +711,16 @@ export default function PhotoStack({
   function handleCanvasPointerDown(event) {
     if (event.pointerType === "mouse" && event.button !== 0) {
       return;
+    }
+
+    const stage = stageRef.current;
+    if (stage) {
+      stage.setPointersPositions(event.nativeEvent ?? event);
+      const stagePoint = stage.getPointerPosition();
+      const target = stagePoint && stage.getIntersection(stagePoint);
+      if (target?.hasName("quote-text")) {
+        return;
+      }
     }
 
     const point = getLogicalPoint(event);
@@ -781,6 +1005,45 @@ export default function PhotoStack({
       index,
       position: topShare + photo.heightShare,
     }));
+  const selectedQuoteLayout = selectedQuoteId
+    ? photoLayouts
+        .map(({ photo, topShare }) => ({
+          photo,
+          topShare,
+          quote:
+            photo.quotes?.find((item) => item.id === selectedQuoteId) ??
+            (draftPhotoId === photo.id && draftQuote?.id === selectedQuoteId
+              ? draftQuote
+              : null),
+        }))
+        .find(({ quote }) => quote)
+    : null;
+  const selectedQuoteHeight =
+    selectedQuoteLayout &&
+    (quoteTextHeights[selectedQuoteId] ??
+      selectedQuoteLayout.quote.style.fontSize * 1.2);
+  const selectedQuoteScale = quoteTextScales[selectedQuoteId] ?? 1;
+  const selectionFrame =
+    selectedQuoteLayout &&
+    selectedQuoteLayout.quote.text.trim() &&
+    selectedQuoteHeight &&
+    !draggingQuoteId
+      ? {
+          left:
+            (selectedQuoteLayout.quote.position.x * format.width -
+              format.width * 0.44 * selectedQuoteScale) *
+            scale,
+          top:
+            (selectedQuoteLayout.topShare * format.height +
+              selectedQuoteLayout.quote.position.y *
+                selectedQuoteLayout.photo.heightShare *
+                format.height -
+              selectedQuoteHeight) *
+            scale,
+          width: format.width * 0.88 * selectedQuoteScale * scale,
+          height: selectedQuoteHeight * scale,
+        }
+      : null;
 
   return (
     <div className="photo-stack-container" ref={containerRef}>
@@ -802,6 +1065,7 @@ export default function PhotoStack({
               onPointerCancel={handleCanvasPointerCancel}>
               {scale > 0 && (
                 <Stage
+                  ref={stageRef}
                   key="photo-preview-stage"
                   width={canvasWidth}
                   height={canvasHeight}
@@ -824,9 +1088,79 @@ export default function PhotoStack({
                       );
                     })}
                   </Layer>
+                  <Layer key="quote-edit-layer">
+                    {fontsReady &&
+                      photoLayouts.map(({ photo, topShare }) => {
+                        const rowHeight =
+                          photo.heightShare * format.height;
+                        const quotes = [
+                          ...(photo.quotes ?? []),
+                          ...(draftPhotoId === photo.id && draftQuote
+                            ? [draftQuote]
+                            : []),
+                        ];
+
+                        return (
+                          <Group
+                            key={`quotes-${photo.id}`}
+                            x={0}
+                            y={topShare * format.height}
+                            clipX={0}
+                            clipY={0}
+                            clipWidth={format.width}
+                            clipHeight={rowHeight}>
+                            {quotes
+                              .filter((quote) => quote.text.trim())
+                              .map((quote) => (
+                                <QuoteCanvasItem
+                                  key={quote.id}
+                                  quote={quote}
+                                  logicalWidth={format.width}
+                                  scale={scale}
+                                  rowHeight={rowHeight}
+                                  groupTop={topShare * format.height}
+                                  onSelect={(openEditor = true) =>
+                                    onQuoteSelect(
+                                      photo.id,
+                                      quote.id,
+                                      openEditor,
+                                    )
+                                  }
+                                  onPositionChange={(position) =>
+                                    onQuotePositionChange(
+                                      photo.id,
+                                      quote.id,
+                                      position,
+                                    )
+                                  }
+                                  onTextHeightChange={
+                                    handleQuoteTextHeightChange
+                                  }
+                                  onDragStart={() =>
+                                    setDraggingQuoteId(quote.id)
+                                  }
+                                  onDragEnd={() => setDraggingQuoteId(null)}
+                                />
+                              ))}
+                          </Group>
+                        );
+                      })}
+                  </Layer>
                 </Stage>
               )}
             </div>
+            {selectionFrame && (
+              <div
+                className="quote-selection-frame"
+                aria-hidden="true"
+                style={selectionFrame}
+              />
+            )}
+            {fontLoadError && (
+              <p className="quote-font-error" role="alert">
+                Impossibile caricare i font delle citazioni.
+              </p>
+            )}
             {photoLayouts.map(({ photo, topShare }) => (
               <div
                 className={[

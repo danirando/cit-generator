@@ -606,6 +606,7 @@ button:hover,
   from {
     transform: translateY(100%);
   }
+
   to {
     transform: translateY(0);
   }
@@ -615,6 +616,7 @@ button:hover,
   from {
     transform: translateY(0);
   }
+
   to {
     transform: translateY(100%);
   }
@@ -624,6 +626,7 @@ button:hover,
   from {
     background: rgb(0 0 0 / 0%);
   }
+
   to {
     background: rgb(0 0 0 / 62%);
   }
@@ -633,6 +636,7 @@ button:hover,
   from {
     background: rgb(0 0 0 / 62%);
   }
+
   to {
     background: rgb(0 0 0 / 0%);
   }
@@ -643,6 +647,7 @@ button:hover,
     opacity: 0;
     transform: translate(-50%, -6px);
   }
+
   to {
     opacity: 1;
     transform: translate(-50%, 0);
@@ -654,14 +659,11 @@ button:hover,
     --app-header-height: 64px;
 
     padding:
-      env(safe-area-inset-top)
-      max(12px, env(safe-area-inset-right))
-      max(4px, env(safe-area-inset-bottom))
-      max(12px, env(safe-area-inset-left));
+      env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
 
   .app-header {
-    order: 2;
+    order: 3;
     justify-content: center;
   }
 
@@ -671,6 +673,17 @@ button:hover,
 
   .app-canvas-area {
     order: 1;
+  }
+
+  .quote-editor {
+    order: 2;
+    max-height: min(38dvh, 420px);
+    align-self: stretch;
+    margin: 0 -12px;
+    width: auto;
+    border-right: 0;
+    border-left: 0;
+    border-radius: 14px 14px 0 0;
   }
 
   .logo {
@@ -698,6 +711,7 @@ button:hover,
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {
@@ -705,4 +719,191 @@ button:hover,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.confirm-dialog {
+  background: #222;
+  color: #eee;
+  border: 0;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.confirm-dialog button {
+  margin: 0 6px;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.quote-selection-frame {
+  position: absolute;
+  z-index: 2;
+  border: 2px dashed #8bd5ff;
+  border-radius: 4px;
+  box-shadow: 0 0 8px rgb(0 0 0 / 70%);
+  pointer-events: none;
+}
+
+.quote-font-error {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  z-index: 5;
+  margin: 0;
+  border: 1px solid #8e7134;
+  border-radius: 6px;
+  padding: 0.5rem;
+  background: #493d22;
+  color: #ffe4a3;
+  text-align: center;
+}
+
+.quote-editor {
+  z-index: 2;
+  width: min(100%, 600px);
+  max-height: min(38dvh, 420px);
+  min-height: 0;
+  flex: none;
+  align-self: center;
+  overflow: hidden;
+  border: 1px solid #444;
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: #202020;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 35%);
+}
+
+.quote-editor-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #3b3b3b;
+  padding: 0.25rem 0.75rem 0.25rem 1rem;
+  background: #202020;
+}
+
+.quote-editor-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.quote-editor-content {
+  display: grid;
+  max-height: calc(min(38dvh, 420px) - 56px);
+  gap: 0.75rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+}
+
+.quote-control {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+  color: #eee;
+  font-size: 0.85rem;
+}
+
+.quote-control input:not([type="range"]):not([type="color"]),
+.quote-control select,
+.quote-control textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  padding: 0.55rem 0.65rem;
+  background: #292929;
+  color: #eee;
+  font: inherit;
+}
+
+.quote-control textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.quote-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.quote-color-control input {
+  width: 100%;
+  height: 44px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  padding: 3px;
+  background: #292929;
+}
+
+.quote-range-control input {
+  width: 100%;
+  min-height: 32px;
+  accent-color: #8bd5ff;
+}
+
+.quote-range-control output {
+  float: right;
+  color: #bbb;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-toggle-group {
+  display: flex;
+  min-height: 44px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.quote-toggle-control {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.45rem;
+  color: #eee;
+  font-size: 0.85rem;
+}
+
+.quote-toggle-control input {
+  width: 20px;
+  height: 20px;
+  accent-color: #8bd5ff;
+}
+
+.quote-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.quote-delete-button {
+  border-color: #8e4545;
+  background: #482929;
+}
+
+.quote-delete-button:hover {
+  background: #613333;
+}
+
+html,
+body {
+  touch-action: pan-x pan-y;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px !important;
 }
