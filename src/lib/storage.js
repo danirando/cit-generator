@@ -82,7 +82,14 @@ export async function loadPhotos() {
 
     request.onsuccess = () => {
       const photos = request.result
-        .map(({ id, name, file, order }) => ({ id, name, file, order }))
+        .map(({ id, name, file, order, zoom, position }) => ({
+          id,
+          name,
+          file,
+          order,
+          zoom,
+          position,
+        }))
         .sort((first, second) => first.order - second.order);
 
       resolve(photos);
@@ -96,12 +103,16 @@ export async function loadPhotos() {
 
 export async function savePhotos(photos) {
   const database = await openDatabase();
-  const orderedPhotos = photos.map(({ id, name, file }, order) => ({
-    id,
-    name,
-    file,
-    order,
-  }));
+  const orderedPhotos = photos.map(
+    ({ id, name, file, zoom, position }, order) => ({
+      id,
+      name,
+      file,
+      order,
+      zoom,
+      position,
+    }),
+  );
 
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(PHOTO_STORE, "readwrite");

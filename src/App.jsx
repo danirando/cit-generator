@@ -31,16 +31,30 @@ export default function App() {
           return;
         }
 
-        const restoredPhotos = storedPhotos.map(({ id, name, file }) => {
-          if (!(file instanceof Blob)) {
-            throw new Error(`File salvato non valido: ${name}`);
-          }
+        const restoredPhotos = storedPhotos.map(
+          ({ id, name, file, zoom, position }) => {
+            if (!(file instanceof Blob)) {
+              throw new Error(`File salvato non valido: ${name}`);
+            }
 
-          const url = URL.createObjectURL(file);
-          photoUrls.current.add(url);
+            const url = URL.createObjectURL(file);
+            photoUrls.current.add(url);
 
-          return { id, name, file, url };
-        });
+            return {
+              id,
+              name,
+              file,
+              url,
+              zoom: Number.isFinite(zoom)
+                ? Math.min(4, Math.max(1, zoom))
+                : 1,
+              position: {
+                x: Number.isFinite(position?.x) ? position.x : 0,
+                y: Number.isFinite(position?.y) ? position.y : 0,
+              },
+            };
+          },
+        );
 
         setPhotos(restoredPhotos);
       } catch (error) {
@@ -72,24 +86,27 @@ export default function App() {
 
     let active = true;
 
-    savePhotos(photos)
-      .then(() => {
-        if (active) {
-          setHasPendingChanges(false);
-        }
-      })
-      .catch((error) => {
-        if (active) {
-          console.error("Impossibile salvare le foto in IndexedDB.", error);
-          setPersistenceEnabled(false);
-          setStorageWarning(
-            "Archiviazione non disponibile: le foto saranno temporanee.",
-          );
-        }
-      });
+    const timeout = setTimeout(() => {
+      savePhotos(photos)
+        .then(() => {
+          if (active) {
+            setHasPendingChanges(false);
+          }
+        })
+        .catch((error) => {
+          if (active) {
+            console.error("Impossibile salvare le foto in IndexedDB.", error);
+            setPersistenceEnabled(false);
+            setStorageWarning(
+              "Archiviazione non disponibile: le foto saranno temporanee.",
+            );
+          }
+        });
+    }, 200);
 
     return () => {
       active = false;
+      clearTimeout(timeout);
     };
   }, [photos, restoreComplete, hasPendingChanges, persistenceEnabled]);
 
@@ -103,6 +120,8 @@ export default function App() {
         name: file.name,
         file,
         url,
+        zoom: 1,
+        position: { x: 0, y: 0 },
       };
     });
 
@@ -145,6 +164,15 @@ export default function App() {
     setHasPendingChanges(true);
   }
 
+  function handlePhotoTransformChange(id, transform) {
+    setPhotos((currentPhotos) =>
+      currentPhotos.map((photo) =>
+        photo.id === id ? { ...photo, ...transform } : photo,
+      ),
+    );
+    setHasPendingChanges(true);
+  }
+
   return (
     <main className="app">
       <h1>Citazioni Cinema</h1>
@@ -165,6 +193,7 @@ export default function App() {
             photos={photos}
             onRemove={handleRemovePhoto}
             onReorder={handleReorderPhotos}
+            onTransformChange={handlePhotoTransformChange}
           />
         </>
       )}
