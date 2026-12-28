@@ -1,20 +1,20 @@
-import { useState } from 'react';
+import { useState } from "react";
 
 const MAX_PHOTOS = 4;
-const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ACCEPTED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp']);
+const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ACCEPTED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp"]);
 
 function isSupportedImage(file) {
   if (file.type) {
     return ACCEPTED_TYPES.has(file.type);
   }
 
-  const extension = file.name.split('.').pop()?.toLowerCase();
+  const extension = file.name.split(".").pop()?.toLowerCase();
   return ACCEPTED_EXTENSIONS.has(extension);
 }
 
 export default function PhotoUploader({ photoCount, onFilesSelected }) {
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
 
   function handleChange(event) {
     const files = Array.from(event.target.files ?? []);
@@ -28,15 +28,17 @@ export default function PhotoUploader({ photoCount, onFilesSelected }) {
     }
 
     if (supportedFiles.length > availableSlots) {
-      warnings.push('Puoi caricare al massimo 4 foto. Sono state aggiunte solo quelle disponibili.');
+      warnings.push(
+        "Puoi caricare al massimo 4 foto. Sono state aggiunte solo quelle disponibili.",
+      );
     }
 
     if (supportedFiles.length < files.length) {
-      warnings.push('Sono supportate solo immagini JPG, PNG o WebP.');
+      warnings.push("Sono supportate solo immagini JPG, PNG o WebP.");
     }
 
-    setMessage(warnings.join(' '));
-    event.target.value = '';
+    setMessage(warnings.join(" "));
+    event.target.value = "";
   }
 
   return (
@@ -44,7 +46,7 @@ export default function PhotoUploader({ photoCount, onFilesSelected }) {
       <input
         id="photo-input"
         type="file"
-        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        accept="image/*"
         multiple
         onChange={handleChange}
       />
