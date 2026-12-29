@@ -10,11 +10,7 @@ import {
 } from "./lib/formats.js";
 import { loadPhotos, savePhotos } from "./lib/storage.js";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
-import {
-  createQuote,
-  normalizeQuote,
-  SCENE_LABELS,
-} from "./lib/quotes.js";
+import { createQuote, normalizeQuote, SCENE_LABELS } from "./lib/quotes.js";
 
 function normalizeHeightShares(photos) {
   if (photos.length === 0) {
@@ -109,15 +105,7 @@ export default function App() {
         }
 
         const restoredPhotos = storedPhotos.map(
-          ({
-            id,
-            name,
-            file,
-            zoom,
-            position,
-            heightShare,
-            quotes,
-          }) => {
+          ({ id, name, file, zoom, position, heightShare, quotes }) => {
             if (!(file instanceof Blob)) {
               throw new Error(`File salvato non valido: ${name}`);
             }
@@ -307,7 +295,9 @@ export default function App() {
   function handleStartQuote() {
     closeTools();
     if (photos.length === 0) {
-      showUploadNotice("Seleziona prima una foto per aggiungere una citazione.");
+      showUploadNotice(
+        "Seleziona prima una foto per aggiungere una citazione.",
+      );
       return;
     }
     if (draftQuote) {
@@ -459,6 +449,29 @@ export default function App() {
     closeTools();
   }
 
+  function handleCinemaPreset() {
+    const applyPreset = (quote) => ({
+      ...quote,
+      position: { x: 0.5, y: 0.96 },
+      style: {
+        ...createQuote().style,
+        fill: "#fff3b0",
+        fontSize: 40,
+        bold: false,
+      },
+    });
+
+    setPhotos((current) =>
+      current.map((photo) => ({
+        ...photo,
+        quotes: photo.quotes.map(applyPreset),
+      })),
+    );
+    setDraftQuote((current) => current && applyPreset(current));
+    setHasPendingChanges(true);
+    closeTools();
+  }
+
   function handleEditQuote() {
     closeTools();
     const selectedQuote = photos
@@ -534,7 +547,7 @@ export default function App() {
       ? draftQuote
       : quoteEditorMode === "edit"
         ? photos
-          .find((photo) => photo.id === selectedQuotePhotoId)
+            .find((photo) => photo.id === selectedQuotePhotoId)
             ?.quotes.find((quote) => quote.id === selectedQuoteId)
         : null;
   const availableQuotes = photos.flatMap((photo, photoIndex) =>
@@ -622,24 +635,25 @@ export default function App() {
           </div>
         )}
       </section>
-      {quoteEditorMode && (quoteBeingEdited || quoteEditorMode === "select") && (
-        <QuoteEditor
-          mode={quoteEditorMode}
-          quote={quoteBeingEdited}
-          photos={photos}
-          photoId={draftPhotoId ?? selectedQuotePhotoId}
-          availableQuotes={availableQuotes}
-          onSelectCitation={handleChooseQuote}
-          onPhotoChange={(photoId) => {
-            setDraftPhotoId(photoId);
-            setSelectedQuotePhotoId(photoId);
-          }}
-          onChange={handleQuoteChange}
-          onSave={handleQuoteSave}
-          onDelete={handleQuoteDelete}
-          onClose={closeQuoteEditor}
-        />
-      )}
+      {quoteEditorMode &&
+        (quoteBeingEdited || quoteEditorMode === "select") && (
+          <QuoteEditor
+            mode={quoteEditorMode}
+            quote={quoteBeingEdited}
+            photos={photos}
+            photoId={draftPhotoId ?? selectedQuotePhotoId}
+            availableQuotes={availableQuotes}
+            onSelectCitation={handleChooseQuote}
+            onPhotoChange={(photoId) => {
+              setDraftPhotoId(photoId);
+              setSelectedQuotePhotoId(photoId);
+            }}
+            onChange={handleQuoteChange}
+            onSave={handleQuoteSave}
+            onDelete={handleQuoteDelete}
+            onClose={closeQuoteEditor}
+          />
+        )}
       {toolsMounted && (
         <ToolsSheet
           open={toolsOpen}
@@ -651,6 +665,7 @@ export default function App() {
           onCenterQuotes={handleCenterQuotes}
           hasQuotes={availableQuotes.length > 0}
           onClose={closeTools}
+          onCinemaPreset={handleCinemaPreset}
         />
       )}
       {photoToRemove && (

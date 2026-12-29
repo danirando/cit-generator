@@ -19,7 +19,7 @@ const TOOLS = [
     icon: "center",
     onClick: "centerQuotes",
   },
-  { label: "Preset cinema", icon: "cinema", disabled: true },
+  { label: "Preset cinema", icon: "cinema", onClick: "cinema" },
   { label: "Esporta", icon: "export", onClick: "export" },
 ];
 
@@ -99,6 +99,7 @@ function ToolButton({
 }
 
 export default function ToolsSheet({
+  onCinemaPreset,
   open,
   formatId,
   onFormatChange,
@@ -125,6 +126,7 @@ export default function ToolsSheet({
   }, [onClose, open]);
 
   const toolActions = {
+    cinema: onCinemaPreset,
     equalize: onEqualizeHeights,
     addQuote: onAddQuote,
     editQuote: onEditQuote,
@@ -194,7 +196,8 @@ export default function ToolsSheet({
                 label={tool.label}
                 icon={tool.icon}
                 disabled={
-                  tool.disabled || (tool.onClick === "editQuote" && !hasQuotes)
+                  tool.disabled ||
+                  (["editQuote", "cinema"].includes(tool.onClick) && !hasQuotes)
                 }
                 comingSoon={tool.disabled}
                 onClick={toolActions[tool.onClick]}
